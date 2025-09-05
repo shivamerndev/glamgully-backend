@@ -48,13 +48,9 @@ export const getAllProducts = async (req, res) => {
             case "otn": sortOption = { createdAt: 1 }; break;    // Old to New
             case "nto": sortOption = { createdAt: -1 }; break;   // New to Old
         }
-
         // Paged products
-        const products = await productModel
-            .find({ isActive: { $ne: false } })
-            .sort(sortOption)
-            .skip(skip)
-            .limit(limit);
+        const products = await productModel.find({ isActive: { $ne: false } }).sort(sortOption)
+            .skip(skip).limit(limit);
 
         res.status(200).json({
             products,
@@ -71,8 +67,8 @@ export const getAllProducts = async (req, res) => {
 export const bestSellingProducts = async (req, res) => {
     try {
         const products = await productModel
-            .find({ isActive: { $ne: false }, price: { $gt: 499 } })
-            .sort({ title: -1 })
+            .find({ isActive: { $ne: false }, price: { $gt: 300 } })
+            .sort({ title: -1, price: -1 }) // Sort by price descending, then title ascending
             .limit(10);
         res.status(200).json(products);
     } catch (error) {
@@ -92,7 +88,10 @@ export const getAllProductsAdmin = async (req, res) => {
 export const getSingleProduct = async (req, res) => {
     try {
         const { productId } = req.params;
-        const product = await productModel.findOne({ _id: productId })
+        const product = await productModel.findOne({ _id: productId }).populate({
+            path: "reviews",
+            options: { sort: { createdAt: -1 } } // latest review first
+        });
         res.send(product)
     } catch (error) {
         res.send(error.message)
@@ -176,7 +175,20 @@ export const productCategory = async (req, res) => {
 export const productCategorypublic = async (req, res) => {
     try {
         const categories = await productModel.distinct("category", { isActive: true });
-        res.status(200).json(categories);
+
+        // Get one product image for each category
+        const categoryData = await Promise.all(categories.map(async (category) => {
+            const product = await productModel.findOne(
+                { category: category },
+                { productimage: 1 }
+            );
+            return {
+                name: category,
+                image: product?.productimage[0] || null
+            };
+        }));
+
+        res.status(200).json(categoryData);
     } catch (error) {
         res.status(500).json({ error: error.message })
     }
@@ -206,5 +218,73 @@ export const productCategoryUnArchieve = async (req, res) => {
 
     } catch (error) {
         res.status(500).json({ error: error.message })
+    }
+}
+export const TrendingProducts = async (req, res) => {
+    try {
+        let products = await productModel.find().limit(8)
+        products = products.sort((a, b) => b.reviewsCount - a.reviewsCount);
+        res.status(200).send(products);
+    } catch (error) {
+        res.status(500).send(error.message);
+    }
+};
+export const PopularProduct = async (req, res) => {
+    try {
+        const products = await productModel.aggregate([{
+            $project: {
+                reviews: 1, reviewsCount: { $size: "$reviews" } // naya field create
+            }
+        },
+        { $sort: { reviewsCount: -1 } } // descending sort
+        ]).limit(10)
+        res.status(200).send(products);
+    } catch (error) {
+        res.status(500).send(error.message);
+    }
+};
+export const PopularProducts = async (req, res) => {
+    try {
+        const products = await productModel.aggregate([
+            {
+                $addFields: {
+                    reviewsCount: { $size: { $ifNull: ["$reviews", []] } }
+                }
+            },
+            {
+                $sort: {
+                    price: -1,
+                    reviewsCount: -1
+                }
+            },
+            { $limit: 10 },
+            {
+                $lookup: {
+                    from: "commentproducts",   // review collection
+                    localField: "_id",         // product ka id
+                    foreignField: "productId", // review me productId
+                    as: "reviews"
+                }
+            }
+
+        ]).sort({ price: -1 });
+        res.status(200).send(products);
+    } catch (error) {
+        console.error("Error fetching popular products:", error);
+        res.status(500).json({
+            success: false,
+            error: error.message
+        });
+    }
+};
+export const ProductsByCategory = async (req, res) => {
+    try {
+        const { category } = req.params;
+        const { page, limit, sort } = req.query;
+        if (!category) return res.status(400).send("Category is required");
+        const products = await productModel.find({ category: category, isActive: { $ne: false } }).limit(10);
+        res.status(200).send(products);
+    } catch (error) {
+        res.status(500).send(error.message);
     }
 }

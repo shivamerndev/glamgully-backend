@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 const productSchema = mongoose.Schema({
     productimage: {
         type: [String],
-        default:"https://cdn3.vectorstock.com/i/1000x1000/35/52/placeholder-rgb-color-icon-vector-32173552.jpg",
+        default: "https://cdn3.vectorstock.com/i/1000x1000/35/52/placeholder-rgb-color-icon-vector-32173552.jpg",
         required: true,
     },
     title: {
@@ -34,9 +34,20 @@ const productSchema = mongoose.Schema({
         type: Boolean,
         default: true,
     },
-    reviews: {
-        type: String
-    }
+    reviews: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'CommentProduct',
+        default: [],
+        required: true
+    }],
+    ratings: {
+        type: Number,
+        default: 0
+    },
+    reviewsCount: {
+        type: Number,
+        default: 0
+    },
 }, { timestamps: true })
 
 export default mongoose.model('products', productSchema)

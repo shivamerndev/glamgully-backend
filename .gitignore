@@ -15,7 +15,7 @@ dist-ssr
 *.local
 firebase-admin-key.json
 Nehajsonkey.json
-
+my Google Account.env
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

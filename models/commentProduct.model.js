@@ -14,7 +14,7 @@ const commentProductSchema = new mongoose.Schema({
     star: {
         type: Number,
     }
-})
+}, { timestamps: true });
 
 const CommentProduct = mongoose.model("CommentProduct", commentProductSchema);
 
