@@ -60,7 +60,7 @@ adminSchema.methods.passwordcomparekaro = async function (password) {
 }
 
 adminSchema.methods.generateToken = function () {
-    const token = jwt.sign({ _id: this._id }, process.env.SECRET_KEY, { expiresIn: '1h' });
+    const token = jwt.sign({ _id: this._id }, process.env.ADMIN_SECRET_KEY, { expiresIn: '1h' });
     return token;
 }
 

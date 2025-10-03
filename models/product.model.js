@@ -3,7 +3,9 @@ import mongoose from "mongoose";
 const productSchema = mongoose.Schema({
     productimage: {
         type: [String],
-        default: "https://cdn3.vectorstock.com/i/1000x1000/35/52/placeholder-rgb-color-icon-vector-32173552.jpg",
+        default: [
+            "https://cdn3.vectorstock.com/i/1000x1000/35/52/placeholder-rgb-color-icon-vector-32173552.jpg"
+        ],
         required: true,
     },
     title: {
@@ -24,7 +26,10 @@ const productSchema = mongoose.Schema({
     },
     category: {
         type: String,
-        required: true
+        trim: true,
+        lowercase: true,
+        required: true,
+        index: true
     },
     quantity: {
         type: String,
@@ -38,7 +43,7 @@ const productSchema = mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: 'CommentProduct',
         default: [],
-        required: true
+
     }],
     ratings: {
         type: Number,

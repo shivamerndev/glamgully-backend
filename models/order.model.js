@@ -1,20 +1,22 @@
 import mongoose from 'mongoose'
 
 const orderSchema = mongoose.Schema({
-    title: {
-        type: String,
-        // require:true,
-    },
-    price: {
-        type: String,
+    customer: { type: mongoose.Schema.Types.ObjectId, ref: "Customer" },
+    items: [
+        {
+            product: { type: mongoose.Schema.Types.ObjectId, ref: "products" },
+            quantity: { type: Number, required: true },
+            price: { type: Number, required: true }
+        }
+    ],
+    shippingAddress: {
+        type: mongoose.Schema.Types.ObjectId, ref: "Address",
         required: true
     },
-    stock: {
-        type: String,
-        required: true
-    }
-}, { timestamps: true })
+    totalAmount: Number,
+    status: { type: String, default: "pending" }
+}, { timestamps: true });
 
-const orderModel = mongoose.model("order", orderSchema)
+const orderModel = mongoose.model("orders", orderSchema)
 
 export default orderModel;

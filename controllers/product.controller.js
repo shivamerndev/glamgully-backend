@@ -31,34 +31,44 @@ export const getAllProducts = async (req, res) => {
     try {
         const page = parseInt(req.query.page) || 1;       // current page
         const limit = parseInt(req.query.limit) || 8;    // products per page
-        const sort = req.query.sort || "atz"; // default sort
-        const skip = (page - 1) * limit;                  // how many to skip
+        const sort = req.query.sort || "a-z"; // default sort
+        const skip = (page - 1) * limit;   // how many to skip
+        const { category, avail, min, max, rating } = req.query;
 
-        // Total active products
-        const total = await productModel.countDocuments({ isActive: { $ne: false } });
-        const instock = await productModel.countDocuments({ isActive: { $ne: false }, quantity: { $gt: 0 } });
+        // Build filter object
+        let filter = { isActive: { $ne: false } };
+        // Add category filter only if category is provided and not 'all'
+        if (category) {
+            filter.category = category;
+        }
+        if (avail) {
+            filter.quantity = avail === 'instock' ? { $gt: 0 } : { $lte: 0 }
+        }
+        if (min && max) {
+            filter.price = { $gte: min, $lte: max };
+        }
+        if (rating) {
+            filter.ratings = { $exists: true, $gte: Number(rating) };
+        }
+        const total = await productModel.countDocuments(filter);
+        const instock = await productModel.countDocuments({ ...filter, quantity: { $gt: 0 } });
+        const outstock = await productModel.countDocuments({ ...filter, quantity: { $lte: 0 } });
 
         // sort products
         let sortOption = {};
         switch (sort) {
-            case "atz": sortOption = { title: 1 }; break;         // A-Z
-            case "zta": sortOption = { title: -1 }; break;        // Z-A
-            case "lth": sortOption = { price: 1 }; break;        // Low to High
-            case "htl": sortOption = { price: -1 }; break;       // High to Low
-            case "otn": sortOption = { createdAt: 1 }; break;    // Old to New
-            case "nto": sortOption = { createdAt: -1 }; break;   // New to Old
+            case "a-z": sortOption = { title: 1 }; break;         // A-Z
+            case "z-a": sortOption = { title: -1 }; break;        // Z-A
+            case "low-high": sortOption = { price: 1 }; break;        // Low to High
+            case "high-low": sortOption = { price: -1 }; break;       // High to Low
+            case "oldest": sortOption = { createdAt: 1 }; break;    // Old to New
+            case "newest": sortOption = { createdAt: -1 }; break;   // New to Old
         }
-        // Paged products
-        const products = await productModel.find({ isActive: { $ne: false } }).sort(sortOption)
-            .skip(skip).limit(limit);
 
-        res.status(200).json({
-            products,
-            page,
-            totalPages: Math.ceil(total / limit),
-            totalProducts: total,
-            instockProducts: instock,
-        });
+        // Paged products
+        const products = await productModel.find(filter).sort(sortOption).skip(skip).limit(limit);
+        const categories = await productModel.distinct("category", { isActive: true })
+        res.status(200).json({ products, categories, totalPages: Math.ceil(total / limit), productsLength: { total, instock, outstock } });
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
@@ -78,7 +88,7 @@ export const bestSellingProducts = async (req, res) => {
 
 export const getAllProductsAdmin = async (req, res) => {
     try {
-        const products = await productModel.find().select('-productimage').sort({ createdAt: -1 });
+        const products = await productModel.find().sort({ createdAt: -1 });
         res.status(200).send(products)
     } catch (error) {
         res.send(error.message)
@@ -142,31 +152,9 @@ export const searchProduct = async (req, res) => {
         res.send(error.message)
     }
 }
-export const productFilter = async (req, res) => {
-    const { availablity, priceRange } = req.body;
-    try {
-        const filter = {};
-        if (availablity.instock) {
-            filter.quantity = { $gt: 0 };
-        }
-        if (availablity.outstock) {
-            filter.quantity = { $lte: 0 };
-        }
-        if (priceRange && priceRange.from !== undefined && priceRange.to !== undefined) {
-            filter.price = { $gte: priceRange.from, $lte: priceRange.to };
-        }
-        // console.log(filter);
-
-        const products = await productModel.find(filter);
-        res.json(products);
-    } catch (error) {
-        res.status(500).json({ error: error.message });
-    }
-}
 export const productCategory = async (req, res) => {
     try {
         const categories = await productModel.distinct("category");
-        // const trimmedCategories = categories.filter(c => c == c.trim());
         res.status(200).json(categories);
     } catch (error) {
         res.status(500).json({ error: error.message })
@@ -174,21 +162,26 @@ export const productCategory = async (req, res) => {
 }
 export const productCategorypublic = async (req, res) => {
     try {
-        const categories = await productModel.distinct("category", { isActive: true });
+        const categories = await productModel.aggregate([
+            {
+                $match: { isActive: true } // ✅ sirf active products
+            },
+            {
+                $group: {
+                    _id: "$category",
 
-        // Get one product image for each category
-        const categoryData = await Promise.all(categories.map(async (category) => {
-            const product = await productModel.findOne(
-                { category: category },
-                { productimage: 1 }
-            );
-            return {
-                name: category,
-                image: product?.productimage[0] || null
-            };
-        }));
-
-        res.status(200).json(categoryData);
+                    image: { $first: { $arrayElemAt: ["$productimage", 0] } } // category ka ek product image lelo
+                }
+            },
+            {
+                $project: {
+                    name: "$_id",
+                    image: 1,
+                    _id: 0
+                }
+            }
+        ])
+        res.status(200).json(categories);
     } catch (error) {
         res.status(500).json({ error: error.message })
     }
@@ -222,8 +215,7 @@ export const productCategoryUnArchieve = async (req, res) => {
 }
 export const TrendingProducts = async (req, res) => {
     try {
-        let products = await productModel.find().limit(8)
-        products = products.sort((a, b) => b.reviewsCount - a.reviewsCount);
+        let products = await productModel.find().limit(8).sort({ reviewsCount: -1 })
         res.status(200).send(products);
     } catch (error) {
         res.status(500).send(error.message);
@@ -277,14 +269,3 @@ export const PopularProducts = async (req, res) => {
         });
     }
 };
-export const ProductsByCategory = async (req, res) => {
-    try {
-        const { category } = req.params;
-        const { page, limit, sort } = req.query;
-        if (!category) return res.status(400).send("Category is required");
-        const products = await productModel.find({ category: category, isActive: { $ne: false } }).limit(10);
-        res.status(200).send(products);
-    } catch (error) {
-        res.status(500).send(error.message);
-    }
-}

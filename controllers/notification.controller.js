@@ -29,8 +29,8 @@ export const sendNotification = async (req, res) => {
       tokens: tokens,
     };
 
- const response = await admin.messaging().sendEachForMulticast(message);
-    // console.log('Successfully sent message:', response);
+    const response = await admin.messaging().sendEachForMulticast(message);
+    console.log('Successfully sent message:', response);
 
     res.status(200).json({
       message: 'Notifications sent successfully',
