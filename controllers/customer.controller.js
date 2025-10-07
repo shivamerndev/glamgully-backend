@@ -35,7 +35,7 @@ export const registerCustomer = async (req, res) => {
         res.cookie("token", token, {
             httpOnly: true,
             secure: process.env.NODE_ENV === "production",
-            sameSite: "strict",
+            sameSite: "none",
             maxAge: 1 * 24 * 60 * 60 * 1000, // 1 day
         });
 
@@ -64,7 +64,7 @@ export const loginCustomer = async (req, res) => {
         res.cookie("token", token, {
             httpOnly: true,
             secure: process.env.NODE_ENV === "production",
-            sameSite: "strict",
+            sameSite: "none",
             maxAge: 1 * 24 * 60 * 60 * 1000,
         });
 
@@ -79,7 +79,11 @@ export const loginCustomer = async (req, res) => {
 };
 export const logoutCustomer = async (req, res) => {
     try {
-        res.clearCookie("token");
+        res.clearCookie("token", {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "none",
+        });
         res.json({ message: "Logged out successfully" });
     } catch (error) {
         res.status(500).json({ message: "Server error" });
